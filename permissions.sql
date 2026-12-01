@@ -376,6 +376,7 @@ GRANT SELECT                 ON category_history         to reading;
 GRANT SELECT                 ON port_upstream            to reading;
 GRANT SELECT                 ON supported_releases       to reading;
 GRANT SELECT                 ON watch_list               to reading;
+GRANT SELECT                 ON port_dependencies        to reading;
 GRANT TRUNCATE               ON package_notifications    to packaging;
 GRANT INSERT                 ON report_log_package_notifications        TO reading;
 GRANT SELECT, UPDATE         ON report_log_package_notifications_id_seq TO reading;
