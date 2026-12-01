@@ -38,6 +38,15 @@
 --      skipped, instead of stopping at the first empty name, so two spaces
 --      in a row no longer drop the categories after them.
 --
+-- CreatePort(text, text, text), which creates a port on a branch from the
+-- same port on head, must change with it, so it is here too.  It inserts
+-- the ports row (the trigger now adds the port's own category) and then
+-- copies head's ports_categories rows with a plain INSERT, which would now
+-- fail on that row with a duplicate key and abort the processing of the
+-- branch commit.  The copy now ends in ON CONFLICT DO NOTHING.  Both
+-- functions are replaced in one transaction, so there is no moment when
+-- only one of them is new.
+--
 -- Unchanged: rows are rebuilt on every INSERT and UPDATE, so a missing row
 -- is still repaired the next time the port is updated for any reason; a
 -- category named in CATEGORIES that does not exist is still created with
@@ -50,10 +59,11 @@
 --
 -- Run as postgres, so the function stays owned by postgres.
 --
--- Also in ri.txt.
+-- Also in ri.txt (ports_categories_set) and sp.txt (CreatePort).
 --
--- To undo: run the previous definition of ports_categories_set() from
--- ri.txt as of the commit before this one.
+-- To undo: run the previous definitions of ports_categories_set() from
+-- ri.txt and CreatePort(text, text, text) from sp.txt, as of the commit
+-- before this one.  The CreatePort change alone is harmless to keep.
 
 \set ON_ERROR_STOP on
 
@@ -121,5 +131,53 @@ CREATE OR REPLACE FUNCTION ports_categories_set() RETURNS TRIGGER AS $$
       RETURN NEW;
    END
 $$ LANGUAGE 'plpgsql';
+
+
+CREATE OR REPLACE FUNCTION CreatePort(text, text, text) returns int4 AS $$
+-- this function creates port on a branch based on the same port on head
+DECLARE
+  a_category_name ALIAS for $1;
+  a_port_name     ALIAS for $2;
+  a_branch_name   ALIAS for $3;
+
+  l_element_id_of_new_port int4;
+  l_port_id_branch         int4;
+  l_port_id_head           int4;
+
+  BEGIN
+
+  SELECT CopyPortFilesFromHeadToBranch(a_category_name, a_port_name, a_branch_name)
+    INTO l_element_id_of_new_port;
+
+  IF FOUND THEN
+    SELECT createport(l_element_id_of_new_port, getcategory(a_category_name))
+      INTO l_port_id_branch;
+
+    SELECT id
+      FROM ports
+     WHERE element_id = l_element_id_of_new_port
+      INTO l_port_id_branch;
+
+    -- we need to set up the port_categories table first...
+    -- why? Can't this be set up during refresh of the port?
+
+--    RAISE WARNING 'about to call GetPort and I only want stuff from head, so branch agnostic is OK.';
+
+    -- we need head on this call, because we are copying from head to branch
+    l_port_id_head = GetPort(a_category_name, a_port_name);
+    -- the ports_ports_categories trigger has already added the port's own
+    -- category (FreshPorts/freshports#750), so skip any row already there
+    INSERT INTO ports_categories(port_id, category_id)
+     SELECT l_port_id_branch, PC.category_id
+       FROM ports_categories PC
+      WHERE PC.port_id = l_port_id_head
+    ON CONFLICT DO NOTHING;
+
+  END IF;
+
+  RETURN l_port_id_branch;
+
+  END;
+$$  LANGUAGE 'plpgsql';
 
 COMMIT;

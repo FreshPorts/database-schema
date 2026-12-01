@@ -3459,10 +3459,13 @@ DECLARE
 
     -- we need head on this call, because we are copying from head to branch
     l_port_id_head = GetPort(a_category_name, a_port_name);
+    -- the ports_ports_categories trigger has already added the port's own
+    -- category (FreshPorts/freshports#750), so skip any row already there
     INSERT INTO ports_categories(port_id, category_id)
      SELECT l_port_id_branch, PC.category_id
        FROM ports_categories PC
-      WHERE PC.port_id = l_port_id_head;
+      WHERE PC.port_id = l_port_id_head
+    ON CONFLICT DO NOTHING;
 
   END IF;
   
