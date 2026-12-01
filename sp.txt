@@ -4392,25 +4392,52 @@ END
 $_$;
 
 
-CREATE OR REPLACE FUNCTION port_conflicts(bigint, text) RETURNS SETOF ports_conflicts_matches
+CREATE OR REPLACE FUNCTION PortConflictMatches(integer)
+RETURNS TABLE (conflicts_type text, item text, category text, port text)
     LANGUAGE plpgsql STABLE
-    AS $_$
+    AS $$
   DECLARE
-    a_ports_conflicts_id ALIAS FOR $1;
-    a_regex              ALIAS FOR $2;
- 
+    a_port_id ALIAS FOR $1;
+
+    r       record;
     l_regex text;
-    r       ports_conflicts_matches%rowtype;
   BEGIN
-    l_regex := '^(' || a_regex || ')';
-     
-    FOR r in SELECT distinct a_ports_conflicts_id, port_id FROM commit_log_ports WHERE port_name_revision ~ l_regex
+    FOR r IN
+      SELECT DISTINCT T.type, I.entry
+        FROM ports P,
+             LATERAL (VALUES ('conflicts',         P.conflicts),
+                             ('conflicts_build',   P.conflicts_build),
+                             ('conflicts_install', P.conflicts_install)) AS T(type, value),
+             regexp_split_to_table(T.value, E'\\s+') AS I(entry)
+       WHERE P.id = a_port_id
+         AND I.entry <> ''
+       ORDER BY 1, 2
     LOOP
-      RETURN NEXT r;
+      l_regex := '^(' || glob_to_regex(r.entry) || ')$';
+
+      -- The regex goes into the query text, not a parameter, so that each
+      -- query is planned for it and can use the trigram indexes on ports.
+      -- With a parameter, or a join, the planner may scan all of ports
+      -- instead: about 1.5 s per port on dvl, against about 1 ms.
+      BEGIN
+        RETURN QUERY EXECUTE format(
+          'SELECT %L::text, %L::text, PA.category::text, PA.name::text
+             FROM ports_active PA
+            WHERE PA.id <> %s
+              AND (PA.package_name                      ~ %L
+                OR PA.package_name || ''-'' || PA.version ~ %L)
+            ORDER BY 3, 4',
+          r.type, r.entry, a_port_id, l_regex, l_regex);
+      EXCEPTION
+        WHEN invalid_regular_expression THEN
+          RAISE WARNING 'PortConflictMatches(%): skipping %, not a valid pattern: %', a_port_id, r.entry, SQLERRM;
+      END;
     END LOOP;
   END;
- 
-$_$;
+$$;
+
+COMMENT ON FUNCTION PortConflictMatches(integer) IS
+  'For each CONFLICTS, CONFLICTS_BUILD and CONFLICTS_INSTALL entry of a port: the live head ports whose package name or name-version it matches. Used by the website for the conflict links. See https://github.com/FreshPorts/freshports/issues/103';
 
 
 CREATE OR REPLACE FUNCTION ports_clear_cache_testing() RETURNS trigger

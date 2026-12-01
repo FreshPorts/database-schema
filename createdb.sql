@@ -1249,6 +1249,10 @@ CREATE INDEX ports_master_port_idx ON ports USING btree (master_port);
 
 CREATE INDEX ports_package_name ON ports USING btree (package_name);
 
+CREATE INDEX ports_package_name_trgm_idx ON ports USING gin (package_name gin_trgm_ops);
+
+CREATE INDEX ports_package_name_version_trgm_idx ON ports USING gin ((((package_name || '-'::text) || version)) gin_trgm_ops);
+
 CREATE INDEX ports_pkgmessage_english_idx ON ports USING gin (to_tsvector('english'::regconfig, pkgmessage));
 
 CREATE INDEX ports_pkgmessage_simple_idx ON ports USING gin (to_tsvector('simple'::regconfig, pkgmessage));
