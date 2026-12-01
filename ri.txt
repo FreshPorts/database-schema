@@ -719,49 +719,62 @@ EXECUTE PROCEDURE categories_new();
 
 CREATE OR REPLACE FUNCTION ports_categories_set() RETURNS TRIGGER AS $$
    DECLARE
-		CategoryCount integer;
-		CategoryNames text;
-		Category      text;
-		CategoryID    int8;
-		UpdateNeeded  boolean;
+      l_category      text;
+      l_category_id   int8;
+      l_row_count     bigint;
    BEGIN
-		DELETE 
-		  FROM ports_categories
-		 WHERE port_id = new.id;
+      DELETE
+        FROM ports_categories
+       WHERE port_id = NEW.id;
 
-		IF new.categories IS NOT NULL THEN
+      -- the port's own category, whatever CATEGORIES says
+      INSERT INTO ports_categories (port_id, category_id)
+           VALUES (NEW.id, NEW.category_id)
+      ON CONFLICT DO NOTHING;
 
-			CategoryCount := 0;
-			CategoryNames := new.categories;
-	     		LOOP
-         			CategoryCount := CategoryCount + 1;
-	       	 		Category := split_part(CategoryNames, ' ', CategoryCount);
+      IF NEW.categories IS NOT NULL THEN
+         -- let us not get carried away: at most 100 names
+         FOR l_category IN
+            SELECT name
+              FROM unnest(string_to_array(NEW.categories, ' ')) WITH ORDINALITY AS t(name, n)
+             WHERE name <> ''
+             ORDER BY n
+             LIMIT 100
+         LOOP
+            SELECT id
+              INTO l_category_id
+              FROM categories
+             WHERE name = l_category;
 
-				-- let us not get carried away....
-   			      	IF Category = '' OR CategoryCount > 100 THEN
-		      		      EXIT;
-        			END IF;
+            IF NOT FOUND THEN
+               RAISE NOTICE ' we need to create category % ', l_category;
+               l_category_id := CreateCategory(l_category, 'no description supplied', FALSE);
+            END IF;
 
-				SELECT id
-				  INTO CategoryID
-				  FROM categories
-				 WHERE name = Category;
+            INSERT INTO ports_categories (port_id, category_id)
+                 VALUES (NEW.id, l_category_id)
+            ON CONFLICT DO NOTHING;
+         END LOOP;
+      END IF;
 
-				IF NOT FOUND THEN
-					RAISE NOTICE ' we need to create category % ', Category;
-					CategoryID := CreateCategory(Category, 'no description supplied', FALSE);
-				END IF;
+      -- ports_clear_cache ran before us and saw the old rows; queue the
+      -- current ones.  Those it already queued are skipped by the constraint.
+      INSERT INTO cache_clearing_ports (port_id, category, port)
+        SELECT PA.id   AS port_id,
+               C.name  AS category,
+               PA.name AS port
+          FROM ports_all        PA,
+               ports_categories PC,
+               categories       C
+         WHERE PA.id = NEW.id
+           AND PA.id = PC.port_id
+           AND C.id  = PC.category_id
+      ON CONFLICT ON CONSTRAINT cache_clearing_ports_category_port_idx DO NOTHING;
 
-				INSERT INTO ports_categories (port_id, category_id)
-				   SELECT ports.id, CategoryID FROM ports
-				    WHERE ports.id = new.id
-				      AND NOT exists (SELECT * 
-				                        FROM ports_categories
-				                       WHERE port_id     = new.id
-				                         AND category_id = CategoryID);
-
-	      		END LOOP;
-		END IF;
+      GET DIAGNOSTICS l_row_count = ROW_COUNT;
+      IF l_row_count > 0 THEN
+         NOTIFY port_updated;
+      END IF;
 
       RETURN NEW;
    END
