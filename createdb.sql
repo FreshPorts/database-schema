@@ -1115,6 +1115,28 @@ ALTER TABLE ONLY port_dependencies
 CREATE INDEX port_dependencies_upon_type_idx ON port_dependencies USING btree (port_id_dependent_upon, dependency_type, port_id);
 
 --
+-- port_dependencies_options
+--
+
+CREATE TABLE port_dependencies_options (
+    port_id integer NOT NULL,
+    port_id_dependent_upon integer NOT NULL,
+    dependency_type character(1) NOT NULL,
+    option_name text NOT NULL,
+    when_enabled boolean NOT NULL
+);
+
+ALTER TABLE ONLY port_dependencies_options
+    ADD CONSTRAINT port_dependencies_options_pkey PRIMARY KEY (port_id, port_id_dependent_upon, dependency_type, option_name);
+
+CREATE INDEX port_dependencies_options_upon_idx ON port_dependencies_options USING btree (port_id_dependent_upon);
+
+COMMENT ON TABLE  port_dependencies_options                 IS 'dependencies a port has only when one of its options is changed from its default (#15)';
+COMMENT ON COLUMN port_dependencies_options.dependency_type IS 'as in port_dependencies: A B E F L P R T';
+COMMENT ON COLUMN port_dependencies_options.option_name     IS 'the option which, changed on its own, adds the dependency';
+COMMENT ON COLUMN port_dependencies_options.when_enabled    IS 'true: the dependency comes with enabling the option; false: with disabling it';
+
+--
 -- port_upstream
 --
 
@@ -2552,6 +2574,12 @@ ALTER TABLE ONLY port_dependencies
 
 ALTER TABLE ONLY port_dependencies
     ADD CONSTRAINT port_dependencies_port_id_fkey FOREIGN KEY (port_id) REFERENCES ports(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+ALTER TABLE ONLY port_dependencies_options
+    ADD CONSTRAINT port_dependencies_options_port_id_dependent_upon_fkey FOREIGN KEY (port_id_dependent_upon) REFERENCES ports(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+ALTER TABLE ONLY port_dependencies_options
+    ADD CONSTRAINT port_dependencies_options_port_id_fkey FOREIGN KEY (port_id) REFERENCES ports(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 ALTER TABLE ONLY ports_conflicts_matches
     ADD CONSTRAINT ports_conflicts_matches_conflicts_id FOREIGN KEY (ports_conflicts_id) REFERENCES ports_conflicts(id) ON UPDATE CASCADE ON DELETE CASCADE;

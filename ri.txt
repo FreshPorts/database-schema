@@ -269,12 +269,17 @@ CREATE OR REPLACE FUNCTION port_dependencies_clear_cache() RETURNS TRIGGER AS $$
             SELECT PA.id   AS port_id,
                    C.name  AS category,
                    PA.name AS port
-              FROM port_dependencies PD,
+              FROM (SELECT port_id_dependent_upon
+                      FROM port_dependencies
+                     WHERE port_id = NEW.id
+                     UNION
+                    SELECT port_id_dependent_upon
+                      FROM port_dependencies_options
+                     WHERE port_id = NEW.id) PD,
                    ports_all         PA,
                    ports_categories  PC,
                    categories        C
-             WHERE PD.port_id                = NEW.id
-               AND PD.port_id_dependent_upon = PA.id
+             WHERE PD.port_id_dependent_upon = PA.id
                AND PA.id                     = PC.port_id
                AND C.id                      = PC.category_id
 
@@ -293,12 +298,17 @@ CREATE OR REPLACE FUNCTION port_dependencies_clear_cache() RETURNS TRIGGER AS $$
             SELECT PA.id   AS port_id,
                    C.name  AS category,
                    PA.name AS port
-              FROM port_dependencies PD,
-		   ports_all         PA,
+              FROM (SELECT port_id_dependent_upon
+                      FROM port_dependencies
+                     WHERE port_id = OLD.id
+                     UNION
+                    SELECT port_id_dependent_upon
+                      FROM port_dependencies_options
+                     WHERE port_id = OLD.id) PD,
+                   ports_all         PA,
                    ports_categories  PC,
                    categories        C
-             WHERE PD.port_id                = OLD.id
-               AND PD.port_id_dependent_upon = PA.id
+             WHERE PD.port_id_dependent_upon = PA.id
                AND PA.id                     = PC.port_id
                AND C.id                      = PC.category_id
 
@@ -455,6 +465,19 @@ $$ LANGUAGE 'plpgsql';
   DROP TRIGGER IF EXISTS port_dependencies_delete_clear_cache ON port_dependencies;
 CREATE TRIGGER port_dependencies_delete_clear_cache
     AFTER DELETE ON port_dependencies
+    FOR EACH ROW
+    EXECUTE PROCEDURE port_dependencies_delete_clear_cache();
+
+-- port_dependencies_options has the same two id columns, so the same functions serve it
+  DROP TRIGGER IF EXISTS port_dependencies_options_insert_clear_cache ON port_dependencies_options;
+CREATE TRIGGER port_dependencies_options_insert_clear_cache
+    AFTER INSERT ON port_dependencies_options
+    FOR EACH ROW
+    EXECUTE PROCEDURE port_dependencies_insert_clear_cache();
+
+  DROP TRIGGER IF EXISTS port_dependencies_options_delete_clear_cache ON port_dependencies_options;
+CREATE TRIGGER port_dependencies_options_delete_clear_cache
+    AFTER DELETE ON port_dependencies_options
     FOR EACH ROW
     EXECUTE PROCEDURE port_dependencies_delete_clear_cache();
 
