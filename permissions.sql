@@ -402,3 +402,10 @@ grant insert, delete, select, update on abi to abi_maintenance;
 -- delete for www/delete-account.php
 --
 GRANT SELECT, INSERT, UPDATE, DELETE                 ON user_cookie       to www;
+
+-- TOTP two-factor login, re https://github.com/FreshPorts/freshports/issues/749
+-- (updates-2026-12-12-user-totp.ddl)
+--
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_totp          TO GROUP www;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_totp_recovery TO GROUP www;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_login_pending TO GROUP www;
