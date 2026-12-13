@@ -409,3 +409,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE                 ON user_cookie       to www
 GRANT SELECT, INSERT, UPDATE, DELETE ON user_totp          TO GROUP www;
 GRANT SELECT, INSERT, UPDATE, DELETE ON user_totp_recovery TO GROUP www;
 GRANT SELECT, INSERT, UPDATE, DELETE ON user_login_pending TO GROUP www;
+
+-- passkey (WebAuthn) second factor, re https://github.com/FreshPorts/freshports/issues/758
+-- (updates-2026-12-13-user-passkey.ddl)
+--
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_passkey            TO GROUP www;
+GRANT SELECT, INSERT, UPDATE, DELETE ON user_webauthn_challenge TO GROUP www;
