@@ -33,6 +33,11 @@
 --                   confirm:  proving it is you before a sensitive change,
 --                             such as removing a passkey or changing the
 --                             password
+--                   add-factor: not a challenge.  A user who already has a
+--                             second factor proved it, so for a few minutes
+--                             they may add another (a passkey, or TOTP).
+--                             Never sent to a browser, never accepted as a
+--                             challenge.
 --                   A challenge made for one purpose is refused for another.
 --
 -- Recovery codes stay in user_totp_recovery, one set per user, shared by
@@ -84,7 +89,7 @@ CREATE TABLE user_webauthn_challenge (
     challenge text        NOT NULL PRIMARY KEY CHECK (challenge ~ '^[0-9a-f]{64}$'),
     user_id   integer
               REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE,
-    purpose   text        NOT NULL CHECK (purpose IN ('register', 'login', 'confirm')),
+    purpose   text        NOT NULL CHECK (purpose IN ('register', 'login', 'confirm', 'add-factor')),
     expires   timestamptz NOT NULL
 );
 
@@ -92,7 +97,7 @@ CREATE INDEX user_webauthn_challenge_expires ON user_webauthn_challenge (expires
 
 COMMENT ON TABLE  user_webauthn_challenge           IS 'single-use WebAuthn challenges, deleted when checked (#758)';
 COMMENT ON COLUMN user_webauthn_challenge.challenge IS 'hex of the 32 random bytes sent to the browser';
-COMMENT ON COLUMN user_webauthn_challenge.purpose   IS 'register, login or confirm; a challenge is accepted only for its own purpose';
+COMMENT ON COLUMN user_webauthn_challenge.purpose   IS 'register, login or confirm; a challenge is accepted only for its own purpose.  add-factor: a user proved a second factor and may add another until expires';
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON user_passkey            TO GROUP www;
 GRANT SELECT, INSERT, UPDATE, DELETE ON user_webauthn_challenge TO GROUP www;
