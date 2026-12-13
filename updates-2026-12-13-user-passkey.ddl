@@ -61,7 +61,9 @@ CREATE TABLE user_passkey (
     id            integer     NOT NULL GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id       integer     NOT NULL
                   REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE,
-    credential_id text        NOT NULL UNIQUE CHECK (credential_id ~ '^[A-Za-z0-9_-]{16,1364}$'),
+    -- the length is checked apart from the regex: PostgreSQL regexes allow
+    -- repetition counts up to 255 only, so {16,1364} fails on every INSERT
+    credential_id text        NOT NULL UNIQUE CHECK (credential_id ~ '^[A-Za-z0-9_-]+$' AND length(credential_id) BETWEEN 16 AND 1364),
     public_key    text        NOT NULL CHECK (public_key LIKE '-----BEGIN PUBLIC KEY-----%'),
     sign_count    bigint      NOT NULL DEFAULT 0 CHECK (sign_count >= 0),
     name          text        NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
