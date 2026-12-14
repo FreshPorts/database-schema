@@ -3253,15 +3253,19 @@ CREATE OR REPLACE FUNCTION reset_password_token(text, text) RETURNS int AS $$
 DECLARE
  in_password ALIAS for $1;
  in_token    ALIAS for $2;
+ l_user_id   integer;
  RowCount    bigint;
   
 BEGIN
   UPDATE users SET password_hash = crypt( in_password, gen_salt('bf', 14))
     WHERE id = (SELECT user_id from user_password_reset
-                 WHERE token = in_token);
+                 WHERE token = in_token)
+    RETURNING id INTO l_user_id;
   GET DIAGNOSTICS RowCount = ROW_COUNT;
   IF RowCount = 1 THEN
     DELETE FROM user_password_reset WHERE token = in_token;
+    -- every login made with the old password, the page's own included
+    DELETE FROM user_cookie WHERE user_id = l_user_id;
   END IF;
   RETURN RowCount;
 END
@@ -4627,12 +4631,17 @@ CREATE OR REPLACE FUNCTION user_fetch_by_cookie(a_cookie text) RETURNS SETOF use
 -- if the cookie is valid, return the user details while saying: we just used this cookie.
 -- Originally, we tried a SELECT followed by an UPDATE, but that didn't return data
 -- by design. Next idea, never implemented, was UPDATE first, then SELECT. That should work.
+--
+-- expiry_timestamp holds the time of last use: each use overwrites it.  So a
+-- cookie unused for 120 days, USER_COOKIE_EXPIRES in include/constants.php,
+-- is refused.
 
      UPDATE user_cookie
         SET expiry_timestamp = localtimestamp
        FROM users
       WHERE users.id           =  user_cookie.user_id
         AND user_cookie.cookie = a_cookie
+        AND user_cookie.expiry_timestamp > localtimestamp - interval '120 days'
   RETURNING users.*;
 
 $$;
