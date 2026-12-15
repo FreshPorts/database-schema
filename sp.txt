@@ -4657,6 +4657,22 @@ CREATE OR REPLACE FUNCTION user_logout(a_cookie text) RETURNS void
 $$;
 
 
+-- Login cookies unused for 120 days: user_fetch_by_cookie() already refuses
+-- them; this deletes them.  Run daily by scripts/purge_old_password_tokens.pl
+-- (updates-2026-12-15-user-cookie-purge.ddl).
+CREATE OR REPLACE FUNCTION user_cookie_purge() RETURNS int AS $$
+DECLARE
+ RowCount int8;
+
+BEGIN
+ -- 120 days: the same as user_fetch_by_cookie(), which already refuses these
+ DELETE FROM user_cookie WHERE expiry_timestamp < localtimestamp - interval '120 days';
+ GET DIAGNOSTICS RowCount = ROW_COUNT;
+ RETURN RowCount;
+END
+$$ LANGUAGE 'plpgsql';
+
+
 CREATE OR REPLACE FUNCTION user_set_cookie(a_user_id integer, a_cookie text, a_expires timestamp without time zone) RETURNS void
     LANGUAGE sql
     AS $$

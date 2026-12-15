@@ -403,6 +403,11 @@ grant insert, delete, select, update on abi to abi_maintenance;
 --
 GRANT SELECT, INSERT, UPDATE, DELETE                 ON user_cookie       to www;
 
+-- the daily purge of login cookies unused for 120 days, run by the ingress
+-- scripts (purge_old_password_tokens.pl calls user_cookie_purge())
+-- (updates-2026-12-15-user-cookie-purge.ddl)
+GRANT SELECT, DELETE                                 ON user_cookie       to group commits;
+
 -- TOTP two-factor login, re https://github.com/FreshPorts/freshports/issues/749
 -- (updates-2026-12-12-user-totp.ddl)
 --
