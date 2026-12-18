@@ -2792,21 +2792,6 @@ CREATE OR REPLACE FUNCTION WatchersAlsoWatched(int) RETURNS SETOF also_watched_r
 SELECT * FROM WatchersAlsoWatched_stored($1);
 $$ LANGUAGE SQL STABLE;
 
--- The original function, kept for verification and for rollback.
-CREATE OR REPLACE FUNCTION WatchersAlsoWatched_live(int) RETURNS SETOF also_watched_record AS $$
-SELECT O.element_id as element_id,
-       '<a href="/' || P.Category || '/' || P.name || '/" TITLE="' || replace(P.short_description, '"', E'\'') || E'\">'
-                           || P.package_name || '</a>' as url
-  FROM ports_active P JOIN (
-     SELECT W.element_id
-       FROM watch_list_element W
-      WHERE w.watch_list_id in (select watch_list_id from watch_list_element where element_id = $1)
-        AND W.element_id != $1
-   GROUP BY W.element_id
-   ORDER BY count(W.watch_list_id) DESC
-      LIMIT 5) AS O ON P.element_id = O.element_id;
-$$ LANGUAGE SQL STABLE;
-
 -- Recompute one element: the original inner query, skipping excluded
 -- lists, keeping only ports in ports_active *before* taking the top 5
 -- (the original filtered after, so deleted ports used up places and pages
