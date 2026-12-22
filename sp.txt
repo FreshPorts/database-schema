@@ -4657,6 +4657,8 @@ BEGIN
 END
 $$ LANGUAGE 'plpgsql';
 
+COMMENT ON FUNCTION user_cookie_purge() IS 'Delete login cookies unused for 120 days (user_fetch_by_cookie() already refuses them); returns the number deleted.  Run daily by scripts/purge_old_password_tokens.pl';
+
 
 CREATE OR REPLACE FUNCTION user_set_cookie(a_user_id integer, a_cookie text, a_expires timestamp without time zone) RETURNS void
     LANGUAGE sql

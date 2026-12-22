@@ -1893,9 +1893,75 @@ CREATE TABLE user_cookie (
 ALTER TABLE ONLY user_cookie
     ADD CONSTRAINT user_cookie_pkey PRIMARY KEY (user_id, cookie);
 
-COMMENT ON TABLE user_cookie IS 'Holds user cookies - need to create a procedure to delete expiried cookies.';
+COMMENT ON TABLE user_cookie IS 'One row per login: the login cookie.  Rows unused for 120 days are refused by user_fetch_by_cookie() and deleted daily by user_cookie_purge().';
 
-COMMENT ON COLUMN user_cookie.expiry_timestamp IS 'After this date, this row can be deleted';
+COMMENT ON COLUMN user_cookie.expiry_timestamp IS 'Despite the name: when this cookie was last used (user_fetch_by_cookie() overwrites it on each use).  Unused for 120 days: refused, then deleted by user_cookie_purge().';
+
+--
+-- user_login_pending
+--
+
+CREATE TABLE user_login_pending (
+    token text NOT NULL,
+    user_id integer NOT NULL,
+    expires timestamp with time zone NOT NULL,
+    CONSTRAINT user_login_pending_token_check CHECK ((token ~ '^[0-9a-f]{64}$'::text))
+);
+
+ALTER TABLE ONLY user_login_pending
+    ADD CONSTRAINT user_login_pending_pkey PRIMARY KEY (token);
+
+CREATE INDEX user_login_pending_expires ON user_login_pending USING btree (expires);
+
+COMMENT ON TABLE user_login_pending IS 'logins which passed the password check and wait for a TOTP code (#749)';
+
+--
+-- user_passkey
+--
+
+CREATE TABLE user_passkey (
+    id integer NOT NULL,
+    user_id integer NOT NULL,
+    credential_id text NOT NULL,
+    public_key text NOT NULL,
+    sign_count bigint DEFAULT 0 NOT NULL,
+    name text NOT NULL,
+    created timestamp with time zone DEFAULT now() NOT NULL,
+    last_used timestamp with time zone,
+    CONSTRAINT user_passkey_credential_id_check CHECK (((credential_id ~ '^[A-Za-z0-9_-]+$'::text) AND ((length(credential_id) >= 16) AND (length(credential_id) <= 1364)))),
+    CONSTRAINT user_passkey_name_check CHECK (((length(name) >= 1) AND (length(name) <= 100))),
+    CONSTRAINT user_passkey_public_key_check CHECK ((public_key ~~ '-----BEGIN PUBLIC KEY-----%'::text)),
+    CONSTRAINT user_passkey_sign_count_check CHECK ((sign_count >= 0))
+);
+
+ALTER TABLE user_passkey ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME user_passkey_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+ALTER TABLE ONLY user_passkey
+    ADD CONSTRAINT user_passkey_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY user_passkey
+    ADD CONSTRAINT user_passkey_credential_id_key UNIQUE (credential_id);
+
+CREATE INDEX user_passkey_user_id ON user_passkey USING btree (user_id);
+
+COMMENT ON TABLE user_passkey IS 'passkeys (WebAuthn credentials) registered as a second factor for login (#758)';
+
+COMMENT ON COLUMN user_passkey.credential_id IS 'credential ID chosen by the authenticator, base64url without padding';
+
+COMMENT ON COLUMN user_passkey.public_key IS 'the credential public key, PEM';
+
+COMMENT ON COLUMN user_passkey.sign_count IS 'signature counter at the last use; 0 is normal for synced passkeys';
+
+COMMENT ON COLUMN user_passkey.name IS 'label chosen by the user';
+
+COMMENT ON COLUMN user_passkey.last_used IS 'last successful use; NULL if never used since it was added';
 
 --
 -- user_password_reset
@@ -1919,6 +1985,89 @@ CREATE TABLE user_tasks (
 
 ALTER TABLE ONLY user_tasks
     ADD CONSTRAINT user_tasks_pkey PRIMARY KEY (task_id, user_id);
+
+--
+-- user_totp
+--
+
+CREATE TABLE user_totp (
+    user_id integer NOT NULL,
+    secret text NOT NULL,
+    enabled boolean DEFAULT false NOT NULL,
+    created timestamp with time zone DEFAULT now() NOT NULL,
+    enabled_date timestamp with time zone,
+    last_step bigint,
+    failed_attempts integer DEFAULT 0 NOT NULL,
+    last_failure timestamp with time zone,
+    pending_secret text,
+    pending_created timestamp with time zone,
+    CONSTRAINT user_totp_pending_secret_check CHECK ((pending_secret ~ '^[A-Z2-7]{32}$'::text)),
+    CONSTRAINT user_totp_secret_check CHECK ((secret ~ '^[A-Z2-7]{32}$'::text))
+);
+
+ALTER TABLE ONLY user_totp
+    ADD CONSTRAINT user_totp_pkey PRIMARY KEY (user_id);
+
+COMMENT ON TABLE user_totp IS 'TOTP two-factor login, one row per user who has started setting it up (#749)';
+
+COMMENT ON COLUMN user_totp.secret IS 'base32 secret shared with the authenticator app';
+
+COMMENT ON COLUMN user_totp.enabled IS 'false until the user confirms setup with a valid code; login asks for a code only when true';
+
+COMMENT ON COLUMN user_totp.last_step IS 'time step (unix time / 30) of the last code accepted; that step and earlier ones are refused';
+
+COMMENT ON COLUMN user_totp.failed_attempts IS 'wrong codes since the last right one';
+
+COMMENT ON COLUMN user_totp.last_failure IS 'time of the last wrong code';
+
+COMMENT ON COLUMN user_totp.pending_secret IS 'new secret for a move to another authenticator app; becomes secret when the user types a valid code for it';
+
+COMMENT ON COLUMN user_totp.pending_created IS 'when pending_secret was made; the website accepts it for 10 minutes';
+
+--
+-- user_totp_recovery
+--
+
+CREATE TABLE user_totp_recovery (
+    user_id integer NOT NULL,
+    code_hash text NOT NULL,
+    created timestamp with time zone DEFAULT now() NOT NULL,
+    used timestamp with time zone,
+    CONSTRAINT user_totp_recovery_code_hash_check CHECK ((code_hash ~ '^[0-9a-f]{64}$'::text))
+);
+
+ALTER TABLE ONLY user_totp_recovery
+    ADD CONSTRAINT user_totp_recovery_pkey PRIMARY KEY (user_id, code_hash);
+
+COMMENT ON TABLE user_totp_recovery IS 'one-use TOTP recovery codes (#749)';
+
+COMMENT ON COLUMN user_totp_recovery.code_hash IS 'hex SHA-256 of the code, upper case, without hyphens';
+
+COMMENT ON COLUMN user_totp_recovery.used IS 'when the code was used; NULL means it can still be used';
+
+--
+-- user_webauthn_challenge
+--
+
+CREATE TABLE user_webauthn_challenge (
+    challenge text NOT NULL,
+    user_id integer,
+    purpose text NOT NULL,
+    expires timestamp with time zone NOT NULL,
+    CONSTRAINT user_webauthn_challenge_challenge_check CHECK ((challenge ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT user_webauthn_challenge_purpose_check CHECK ((purpose = ANY (ARRAY['register'::text, 'login'::text, 'confirm'::text, 'add-factor'::text])))
+);
+
+ALTER TABLE ONLY user_webauthn_challenge
+    ADD CONSTRAINT user_webauthn_challenge_pkey PRIMARY KEY (challenge);
+
+CREATE INDEX user_webauthn_challenge_expires ON user_webauthn_challenge USING btree (expires);
+
+COMMENT ON TABLE user_webauthn_challenge IS 'single-use WebAuthn challenges, deleted when checked (#758)';
+
+COMMENT ON COLUMN user_webauthn_challenge.challenge IS 'hex of the 32 random bytes sent to the browser';
+
+COMMENT ON COLUMN user_webauthn_challenge.purpose IS 'register, login or confirm; a challenge is accepted only for its own purpose.  add-factor: a user proved a second factor and may add another until expires';
 
 --
 -- users
@@ -2614,8 +2763,23 @@ ALTER TABLE ONLY sanity_test_failures
 ALTER TABLE ONLY user_cookie
     ADD CONSTRAINT user_cookies_user_id FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
+ALTER TABLE ONLY user_login_pending
+    ADD CONSTRAINT user_login_pending_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_passkey
+    ADD CONSTRAINT user_passkey_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
 ALTER TABLE ONLY user_password_reset
     ADD CONSTRAINT user_password_reset_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_totp
+    ADD CONSTRAINT user_totp_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_totp_recovery
+    ADD CONSTRAINT user_totp_recovery_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+ALTER TABLE ONLY user_webauthn_challenge
+    ADD CONSTRAINT user_webauthn_challenge_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 ALTER TABLE ONLY watch_list_staging
     ADD CONSTRAINT wls_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
