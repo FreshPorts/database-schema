@@ -1292,8 +1292,19 @@ CREATE OR REPLACE FUNCTION package_notifications_delete() RETURNS TRIGGER AS $$
         -- saw "delete" in their package notifications.
         -- re https://github.com/FreshPorts/freshports/issues/449
         --
+        -- Skip it too while the port still has a package in this repo.  A
+        -- port can have several, one per flavor (py311-foo, py312-foo), and
+        -- when one goes the port has not left the repo build, which is what
+        -- "delete" tells subscribers.  This is an AFTER trigger, so every
+        -- row the statement deletes is already gone when this looks.
+        --
         IF EXISTS (SELECT 1 FROM abi   WHERE id = OLD.abi_id)
-       AND EXISTS (SELECT 1 FROM ports WHERE id = OLD.port_id) THEN
+       AND EXISTS (SELECT 1 FROM ports WHERE id = OLD.port_id)
+       AND NOT EXISTS (SELECT 1
+                         FROM packages
+                        WHERE port_id     = OLD.port_id
+                          AND abi_id      = OLD.abi_id
+                          AND package_set = OLD.package_set) THEN
                 insert into package_notifications(abi_id, package_set, port_id, action, version_previous)
                 values (OLD.abi_id, OLD.package_set, OLD.port_id, 'delete', OLD.package_version)
                 ON CONFLICT ON CONSTRAINT package_notifications_abi_set_port_idx DO NOTHING;

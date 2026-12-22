@@ -382,7 +382,8 @@ GRANT SELECT                 ON port_dependencies        to reading;
 GRANT SELECT                 ON port_dependencies_options to reading;
 GRANT SELECT                 ON commit_log_elements      to reading;
 GRANT SELECT                 ON sanity_test_failures     to reading;
-GRANT TRUNCATE               ON package_notifications    to packaging;
+-- the triggers on packages write here with the rights of whoever changes packages
+GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON package_notifications TO packaging;
 GRANT INSERT                 ON report_log_package_notifications        TO reading;
 GRANT SELECT, UPDATE         ON report_log_package_notifications_id_seq TO reading;
 GRANT INSERT                 ON packages_last_checked TO abi_maintenance;

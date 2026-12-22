@@ -3251,6 +3251,8 @@ BEGIN
     DELETE FROM user_password_reset WHERE token = in_token;
     -- every login made with the old password, the page's own included
     DELETE FROM user_cookie WHERE user_id = l_user_id;
+    -- and every login which passed the old password and waits for its code
+    DELETE FROM user_login_pending WHERE user_id = l_user_id;
   END IF;
   RETURN RowCount;
 END
@@ -4043,12 +4045,19 @@ AS $BODY$
   -- than a_grace.  One package_imports row is written for each repo, so the
   -- deletion shows in the import history.  Returns one row per repo.
   -- re https://github.com/FreshPorts/freshports/issues/449
+  --
+  -- missing_since alone does not show that a repo stayed missing: when the
+  -- hourly checks stop (a host which is down, no network), it keeps its
+  -- value and grows old with nobody looking.  So the newest check must be at
+  -- least a_grace after the first one which got no date, and be from the
+  -- last day.  A check which gets a date sets missing_since to NULL.
   WITH gone AS (
     DELETE FROM packages P
      USING packages_last_checked PLC
      WHERE PLC.abi_id        = P.abi_id
        AND PLC.package_set   = P.package_set
-       AND PLC.missing_since < CURRENT_TIMESTAMP - a_grace
+       AND PLC.last_checked >= PLC.missing_since + a_grace
+       AND PLC.last_checked >  CURRENT_TIMESTAMP - interval '1 day'
     RETURNING P.abi_id, P.package_set
   ),
   counts AS (
@@ -4070,7 +4079,7 @@ AS $BODY$
    ORDER BY abi.name, C.package_set;
 $BODY$;
 
-COMMENT ON FUNCTION PackagesDeleteForMissingRepos(interval) IS 'Deletes the packages rows of repos missing from pkg.freebsd.org for longer than the interval (packages_last_checked.missing_since), logs each in package_imports, returns abi_name, package_set, missing_since, deletes. Called daily by packages-delete-missing-repos.py. See https://github.com/FreshPorts/freshports/issues/449';
+COMMENT ON FUNCTION PackagesDeleteForMissingRepos(interval) IS 'Deletes the packages rows of repos missing from pkg.freebsd.org for longer than the interval (packages_last_checked.missing_since), as long as the hourly checks are still running (last_checked), logs each in package_imports, returns abi_name, package_set, missing_since, deletes. Called daily by packages-delete-missing-repos.py. See https://github.com/FreshPorts/freshports/issues/449';
 
 
 CREATE OR REPLACE FUNCTION PackagesLastCheckedSetImportDate(a_abi_name text, a_package_set package_sets) returns void AS
