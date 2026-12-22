@@ -593,10 +593,10 @@ CREATE TABLE committer_notify (
     status character(1) NOT NULL,
     token text DEFAULT encode(gen_random_bytes(32), 'hex'::text) NOT NULL,
     token_created timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT committer_notify_status CHECK (((status = 'P'::bpchar) OR (status = 'A'::bpchar)))
+    CONSTRAINT committer_notify_status CHECK (((status = 'P'::bpchar) OR (status = 'A'::bpchar) OR (status = 'S'::bpchar)))
 );
 
-COMMENT ON COLUMN committer_notify.status IS 'P: pending, waiting for the committer to confirm by the link mailed to <committer>@FreeBSD.org; A: active, sanity-test mail is sent';
+COMMENT ON COLUMN committer_notify.status IS 'P: pending, waiting for the committer to confirm by the link mailed to <committer>@FreeBSD.org; A: active, sanity-test mail is sent; S: stopped, no mail is sent; kept for an hour so that subscribing again does not mail at once';
 COMMENT ON COLUMN committer_notify.token IS 'secret in the confirm and opt-out links; also identifies the row on committer-notify.php';
 
 ALTER TABLE ONLY committer_notify
