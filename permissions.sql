@@ -358,6 +358,7 @@ GRANT SELECT, UPDATE, INSERT, DELETE, TRUNCATE ON packages_raw  TO packaging;
 GRANT SELECT, UPDATE         ON packages_last_checked TO packaging;
 
 GRANT SELECT                 ON packages              TO www;
+GRANT SELECT                 ON package_imports       TO www;
 GRANT SELECT                 ON abi                   TO www;
 GRANT SELECT                 ON abi                   TO www;
 GRANT SELECT                 ON packages_last_checked TO reporting;
