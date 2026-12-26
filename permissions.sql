@@ -118,6 +118,7 @@ grant select                         on daily_stats                    to group 
 grant select                         on daily_stats_data               to group www;
 grant select                         on watchers_also_watched          to group www;
 grant select                         on category_history               to group www;
+grant select                         on port_impact                    to group www;
 grant select                         on port_upstream                  to group www;
 grant select                         on supported_releases             to group www;
 
@@ -204,6 +205,7 @@ grant select, insert, update, delete on watchers_also_watched                to 
 grant select, insert, update, delete on watchers_also_watched_excluded_lists to group commits;
 grant select, insert, update, delete on watchers_also_watched_queue          to group commits;
 grant select, insert, update, delete on category_history                     to group commits;
+grant select, insert, update, delete on port_impact                          to group commits;
 grant select, insert, update, delete on port_upstream                        to group commits;
 grant select, insert, update, delete on supported_releases                   to group commits;
 
@@ -376,6 +378,7 @@ GRANT SELECT                 ON abi                      to reading;
 GRANT SELECT                 ON watch_list_element       to reading;
 GRANT SELECT                 ON watchers_also_watched    to reading;
 GRANT SELECT                 ON category_history         to reading;
+GRANT SELECT                 ON port_impact              to reading;
 GRANT SELECT                 ON port_upstream            to reading;
 GRANT SELECT                 ON supported_releases       to reading;
 GRANT SELECT                 ON watch_list               to reading;

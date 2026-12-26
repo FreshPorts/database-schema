@@ -1137,6 +1137,31 @@ COMMENT ON COLUMN port_dependencies_options.option_name     IS 'the option which
 COMMENT ON COLUMN port_dependencies_options.when_enabled    IS 'true: the dependency comes with enabling the option; false: with disabling it';
 
 --
+-- port_impact
+--
+
+CREATE TABLE port_impact (
+    port_id integer NOT NULL,
+    direct integer NOT NULL,
+    to_run integer NOT NULL,
+    to_build integer NOT NULL,
+    watch_lists integer NOT NULL
+);
+
+COMMENT ON TABLE port_impact IS 'How many active ports on head need each port.  Filled daily by scripts/port_impact_update.pl.  Default options only, no test dependencies.';
+
+COMMENT ON COLUMN port_impact.direct IS 'Ports which have this port as a dependency of their own';
+
+COMMENT ON COLUMN port_impact.to_run IS 'Ports whose package needs this port installed, at every level: library and runtime dependencies';
+
+COMMENT ON COLUMN port_impact.to_build IS 'Ports which need this port to be built from source, at every level: all dependencies except test.  Includes those in to_run.';
+
+COMMENT ON COLUMN port_impact.watch_lists IS 'Watch lists which contain this port';
+
+ALTER TABLE ONLY port_impact
+    ADD CONSTRAINT port_impact_pkey PRIMARY KEY (port_id);
+
+--
 -- port_upstream
 --
 
@@ -2504,6 +2529,9 @@ ALTER TABLE ONLY commit_log_ports
 
 ALTER TABLE ONLY commit_log_ports_ignore
     ADD CONSTRAINT "$1" FOREIGN KEY (port_id) REFERENCES ports(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+ALTER TABLE ONLY port_impact
+    ADD CONSTRAINT port_impact_port_id_fkey FOREIGN KEY (port_id) REFERENCES ports(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY port_upstream
     ADD CONSTRAINT port_upstream_port_id_fkey FOREIGN KEY (port_id) REFERENCES ports(id) ON DELETE CASCADE;
