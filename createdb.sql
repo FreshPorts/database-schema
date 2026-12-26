@@ -2680,7 +2680,7 @@ ALTER TABLE ONLY commits_flagged
     ADD CONSTRAINT commits_flagged_commit_log_id_fkey FOREIGN KEY (commit_log_id) REFERENCES commit_log(id);
 
 ALTER TABLE ONLY commits_flagged
-    ADD CONSTRAINT commits_flagged_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id);
+    ADD CONSTRAINT commits_flagged_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 ALTER TABLE ONLY design_results
     ADD CONSTRAINT design_results_user_id FOREIGN KEY (user_id) REFERENCES users(id);

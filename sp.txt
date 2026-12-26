@@ -4705,6 +4705,37 @@ $$ LANGUAGE 'plpgsql';
 COMMENT ON FUNCTION user_cookie_purge() IS 'Delete login cookies unused for 120 days (user_fetch_by_cookie() already refuses them); returns the number deleted.  Run daily by scripts/purge_old_password_tokens.pl';
 
 
+-- Accounts never confirmed: nobody can log in to them; this deletes them.  Run
+-- daily by scripts/purge_old_password_tokens.pl
+-- (updates-2026-12-26-unconfirmed-accounts.ddl).
+CREATE OR REPLACE FUNCTION user_unconfirmed_purge() RETURNS int AS $$
+DECLARE
+ RowCount int8;
+
+BEGIN
+ -- status 'U': the link in the confirmation email was never followed, so
+ -- nobody has been able to log in.  firstlogin is when the account was
+ -- created.  lastlogin starts out the same, and changes on each visit: an
+ -- account which has been used is kept, whatever its status.
+ DELETE FROM users
+  WHERE status      = 'U'
+    AND firstlogin  < now() - interval '90 days'
+    AND lastlogin  <= firstlogin;
+ GET DIAGNOSTICS RowCount = ROW_COUNT;
+ RETURN RowCount;
+END
+$$ LANGUAGE 'plpgsql' VOLATILE
+
+    SECURITY DEFINER
+    -- Set a secure search_path: trusted schema(s), then 'pg_temp'.
+    SET search_path = public, pg_temp;
+
+COMMENT ON FUNCTION user_unconfirmed_purge() IS 'Delete accounts created over 90 days ago, never confirmed and never used; returns the number deleted.  Run daily by scripts/purge_old_password_tokens.pl';
+
+REVOKE ALL ON FUNCTION user_unconfirmed_purge() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION user_unconfirmed_purge() TO GROUP commits;
+
+
 CREATE OR REPLACE FUNCTION user_set_cookie(a_user_id integer, a_cookie text, a_expires timestamp without time zone) RETURNS void
     LANGUAGE sql
     AS $$
