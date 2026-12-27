@@ -1115,6 +1115,29 @@ ALTER TABLE ONLY port_dependencies
 CREATE INDEX port_dependencies_upon_type_idx ON port_dependencies USING btree (port_id_dependent_upon, dependency_type, port_id);
 
 --
+-- port_dependencies_arch
+--
+
+CREATE TABLE port_dependencies_arch (
+    port_id integer NOT NULL,
+    port_id_dependent_upon integer NOT NULL,
+    dependency_type character(1) NOT NULL,
+    arch text NOT NULL,
+    present boolean NOT NULL,
+    CONSTRAINT port_dependencies_arch_not_amd64 CHECK (arch <> 'amd64')
+);
+
+ALTER TABLE ONLY port_dependencies_arch
+    ADD CONSTRAINT port_dependencies_arch_pkey PRIMARY KEY (port_id, port_id_dependent_upon, dependency_type, arch);
+
+CREATE INDEX port_dependencies_arch_upon_idx ON port_dependencies_arch USING btree (port_id_dependent_upon);
+
+COMMENT ON TABLE  port_dependencies_arch                 IS 'default dependencies which differ from amd64 on another arch (#752)';
+COMMENT ON COLUMN port_dependencies_arch.dependency_type IS 'as in port_dependencies: A B E F L P R T';
+COMMENT ON COLUMN port_dependencies_arch.arch            IS 'the arch, as in ARCH: aarch64, i386, ...; never amd64';
+COMMENT ON COLUMN port_dependencies_arch.present         IS 'true: this arch has the dependency and amd64 does not; false: amd64 has it and this arch does not';
+
+--
 -- port_dependencies_options
 --
 
@@ -2751,6 +2774,12 @@ ALTER TABLE ONLY port_dependencies
 
 ALTER TABLE ONLY port_dependencies
     ADD CONSTRAINT port_dependencies_port_id_fkey FOREIGN KEY (port_id) REFERENCES ports(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+ALTER TABLE ONLY port_dependencies_arch
+    ADD CONSTRAINT port_dependencies_arch_port_id_dependent_upon_fkey FOREIGN KEY (port_id_dependent_upon) REFERENCES ports(id) ON UPDATE CASCADE ON DELETE CASCADE;
+
+ALTER TABLE ONLY port_dependencies_arch
+    ADD CONSTRAINT port_dependencies_arch_port_id_fkey FOREIGN KEY (port_id) REFERENCES ports(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 ALTER TABLE ONLY port_dependencies_options
     ADD CONSTRAINT port_dependencies_options_port_id_dependent_upon_fkey FOREIGN KEY (port_id_dependent_upon) REFERENCES ports(id) ON UPDATE CASCADE ON DELETE CASCADE;

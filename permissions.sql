@@ -38,6 +38,7 @@ grant select on element_pathname               to group www;
 grant select on element_revision               to group www;
 grant select on ports                          to group www;
 grant select on port_dependencies              to group www;
+grant select on port_dependencies_arch         to group www;
 grant select on port_dependencies_options      to group www;
 grant select on ports_categories               to group www;
 grant select on ports_active                   to group www;
@@ -180,6 +181,7 @@ grant select, insert, update, delete on element_revision               to group 
 
 grant select, insert, update, delete on ports                          to group commits;
 grant select, insert, update, delete on port_dependencies              to group commits;
+grant select, insert, update, delete on port_dependencies_arch         to group commits;
 grant select, insert, update, delete on port_dependencies_options      to group commits;
 grant select, update                 on ports_id_seq                   to group commits;
 grant select, insert, update, delete on ports_all                      to group commits;
@@ -383,6 +385,7 @@ GRANT SELECT                 ON port_upstream            to reading;
 GRANT SELECT                 ON supported_releases       to reading;
 GRANT SELECT                 ON watch_list               to reading;
 GRANT SELECT                 ON port_dependencies        to reading;
+GRANT SELECT                 ON port_dependencies_arch   to reading;
 GRANT SELECT                 ON port_dependencies_options to reading;
 GRANT SELECT                 ON commit_log_elements      to reading;
 GRANT SELECT                 ON sanity_test_failures     to reading;
